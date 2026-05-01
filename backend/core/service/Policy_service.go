@@ -36,3 +36,7 @@ func (s PolicyPlanService) UpdatePolicyStatus(policyID string, status string) er
 func (s PolicyPlanService) SuccessfulPolicy(policyID string) error {
 	return s.policyRepo.UpdatePolicyStatus(policyID, "Active")
 }
+
+func (s PolicyPlanService) CreatePolicy(policy entity.Policy) (entity.Policy, error) {
+	return s.policyRepo.AddPolicy(policy)
+}

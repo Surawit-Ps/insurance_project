@@ -8,6 +8,7 @@ import (
 	"log"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/cors"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -58,24 +59,39 @@ func main() {
 
 	// Fiber app
 	app := fiber.New()
+
+	// CORS middleware
+	app.Use(cors.New(cors.Config{
+		AllowOrigins:     "http://localhost:3000",
+		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
+		AllowHeaders:     "Origin,Content-Type,Accept,Authorization",
+		AllowCredentials: true,
+	}))
+
 	registerRoutes(app, insuranceHandler, planHandler, policyHandler)
 
 	// Start server
 	log.Fatal(app.Listen(":8080"))
 }
 
-func registerRoutes(app *fiber.App, insuranceHandler *handler.InsuranceHandler, planHandler *handler.PlanHandler, policyHandler *handler.PolicyHandler) {
-	app.Post("/insurance", insuranceHandler.AddInsurance)
-	app.Get("/plans", planHandler.GetRecommendedPlans)
-	app.Get("/plans/:id", planHandler.GetPlanByID)
-	app.Post("/plans", planHandler.AddPlan)
-	app.Put("/plans/:id", planHandler.UpdatePlan)
-	app.Delete("/plans/:id", planHandler.DeletePlan)
-	app.Get("/insurance/:id", insuranceHandler.GetInsuranceByCustomerID)
 
-	app.Get("/policies/:id", policyHandler.GetPolicyByID)
-	app.Put("/policies/:id/status", policyHandler.UpdatePolicyStatus)
-	app.Post("/policies/:id/success", policyHandler.SuccessfulPolicy)
+func registerRoutes(app *fiber.App, insuranceHandler *handler.InsuranceHandler, planHandler *handler.PlanHandler, policyHandler *handler.PolicyHandler) {
+	// Plan routes
+	app.Get("/api/plans", planHandler.GetRecommendedPlans)
+	app.Get("/api/plans/:id", planHandler.GetPlanByID)
+	app.Post("/api/plans", planHandler.AddPlan)
+	app.Put("/api/plans/:id", planHandler.UpdatePlan)
+	app.Delete("/api/plans/:id", planHandler.DeletePlan)
+
+	// Insurance/Customer routes
+	app.Post("/api/insurance", insuranceHandler.AddInsurance)
+	app.Get("/api/insurance/:id", insuranceHandler.GetInsuranceByCustomerID)
+
+	// Policy routes
+	app.Get("/api/policies/:id", policyHandler.GetPolicyByID)
+	app.Put("/api/policies/:id/status", policyHandler.UpdatePolicyStatus)
+	app.Post("/api/policies/:id/success", policyHandler.SuccessfulPolicy)
+	app.Post("/api/policies", policyHandler.CreatePolicy)
 }
 
 func setupData(db *gorm.DB, planSvc service.PlanServiceImpl) error {
@@ -95,7 +111,7 @@ func setupData(db *gorm.DB, planSvc service.PlanServiceImpl) error {
 			MaxAge:      40,
 			Coverage:    "การรักษาพยาบาลแบบผู้ป่วยนอก (OPD) และผู้ป่วยใน (IPD)",
 			PremiumRate: 150.0,
-			ImageURL:    "blob:https://gemini.google.com/43b08e6c-3ed8-4f8f-845e-8d1df38c9e16",
+			ImageURL:    "https://res.cloudinary.com/db3qabfze/image/upload/v1777629952/Gemini_Generated_Image_hzhjp7hzhjp7hzhj_1_emxdie.png",
 		},
 		{
 			Name:        "แผนคุ้มครองครอบครัว (Family Shield)",
@@ -104,7 +120,7 @@ func setupData(db *gorm.DB, planSvc service.PlanServiceImpl) error {
 			MaxAge:      60,
 			Coverage:    "ค่ารักษาพยาบาลสำหรับครอบครัวและการดูแลผู้ป่วยฉุกเฉิน",
 			PremiumRate: 250.0,
-			ImageURL:    "blob:https://gemini.google.com/e234a451-8a77-4387-8b19-c5b1f192bf13",
+			ImageURL:    "https://res.cloudinary.com/db3qabfze/image/upload/v1777629918/Gemini_Generated_Image_mt4tffmt4tffmt4t_wvk6xv.png",
 		},
 		{
 			Name:        "แผนคุ้มครองผู้สูงวัย (Senior Care)",
@@ -113,7 +129,7 @@ func setupData(db *gorm.DB, planSvc service.PlanServiceImpl) error {
 			MaxAge:      70,
 			Coverage:    "ความคุ้มครองกลุ่มโรคเรื้อรังและการเข้ารับการรักษาในโรงพยาบาล",
 			PremiumRate: 320.0,
-			ImageURL:    "blob:https://gemini.google.com/fd36bf5d-7a7c-4969-aab6-164ce1a37641",
+			ImageURL:    "https://res.cloudinary.com/db3qabfze/image/upload/v1777630140/Screenshot_2026-05-01_170832_sw0uov.png",
 		},
 	}
 

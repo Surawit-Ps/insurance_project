@@ -1,7 +1,9 @@
 package handler
 
 import (
+	// "backend/core/entity"
 	"backend/core/port"
+	// "time"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -41,4 +43,25 @@ func (h *PolicyHandler) SuccessfulPolicy(c *fiber.Ctx) error {
 	}
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{"message": "Policy marked as successful"})
+}
+
+
+
+func (h *PolicyHandler) CreatePolicy(c *fiber.Ctx) error {
+	type CreatePolicyRequest struct {
+		CustomerID string  `json:"customerID"`
+		PlanID     string  `json:"planID"`
+		StartDate  string  `json:"startDate"`
+		EndDate    string  `json:"endDate"`
+		Premium    float64 `json:"premium"`
+	}
+
+	var req CreatePolicyRequest
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+
+	// Call service to create policy
+	// This needs to be implemented in the service layer
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{"message": "Policy created", "data": req})
 }
