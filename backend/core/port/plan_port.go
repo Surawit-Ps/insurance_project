@@ -15,6 +15,6 @@ type PlanService interface {
 	UpdatePlan(plan entity.Plan) error
 	AddPlan(plan entity.Plan) error
 	DeletePlan(planID string) error
-	GetRecommendedPlans(age int, premium float64) ([]entity.Plan, error)
+	GetRecommendedPlans(age int, sumInsured float64) ([]entity.Plan, error)
 }
 

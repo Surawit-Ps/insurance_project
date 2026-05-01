@@ -51,7 +51,7 @@ func (s InsuranceServiceImpl) AddInsurance(req request.CustomerRequest) error {
 		IdCard:      req.IdCard,
 		Phone:       req.Phone,
 		Email:       req.Email,
-		DateOfBirth: req.DateOfBirth,
+		DateOfBirth: req.DateOfBirth.Time,
 		Gender:      req.Gender,
 	}
 	createdCustomer, err := s.cust.AddCustomer(customer)
@@ -81,8 +81,8 @@ func (s InsuranceServiceImpl) AddInsurance(req request.CustomerRequest) error {
 		history := entity.HospitalizationHistory{
 			CustomerID:    createdCustomer.ID,
 			HospitalName:  hos.HospitalName,
-			AdmissionDate: hos.AdmissionDate,
-			DischargeDate: hos.DischargeDate,
+			AdmissionDate: hos.AdmissionDate.Time,
+			DischargeDate: hos.DischargeDate.Time,
 			Reason:        hos.Reason,
 		}
 		err = s.hosp.AddHospitalizationHistory(history)
@@ -203,8 +203,8 @@ func convertHospitalizationToRequest(histories []entity.HospitalizationHistory) 
 	for i, h := range histories {
 		result[i] = request.HospitalizationHistoryRequest{
 			HospitalName:  h.HospitalName,
-			AdmissionDate: h.AdmissionDate,
-			DischargeDate: h.DischargeDate,
+			AdmissionDate: request.CustomTime{Time: h.AdmissionDate},
+			DischargeDate: request.CustomTime{Time: h.DischargeDate},
 			Reason:        h.Reason,
 		}
 	}

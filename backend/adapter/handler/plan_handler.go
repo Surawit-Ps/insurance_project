@@ -55,8 +55,8 @@ func (h *PlanHandler) DeletePlan(c *fiber.Ctx) error {
 
 func (h *PlanHandler) GetRecommendedPlans(c *fiber.Ctx) error {
 	age := c.QueryInt("age", -1)
-	premium := c.QueryFloat("premium", -1)
-	plans, err := h.PlanService.GetRecommendedPlans(age, premium)
+	sumInsured := c.QueryFloat("sum_insured", -1)
+	plans, err := h.PlanService.GetRecommendedPlans(age, sumInsured)
 	if err != nil {
 		return handleError(c, err)
 	}

@@ -29,7 +29,7 @@ func (s PlanServiceImpl) DeletePlan(planID string) error {
 	return s.planRepo.DeletePlan(planID)
 }
 
-func (s PlanServiceImpl) GetRecommendedPlans(age int, premium float64) ([]entity.Plan, error) {
+func (s PlanServiceImpl) GetRecommendedPlans(age int, sumInsured float64) ([]entity.Plan, error) {
 	plans, err := s.planRepo.GetAllPlans()
 	if err != nil {
 		return nil, err
@@ -38,9 +38,9 @@ func (s PlanServiceImpl) GetRecommendedPlans(age int, premium float64) ([]entity
 	var filteredPlans []entity.Plan
 	for _, plan := range plans {
 		ageMatch := age <= 0 || (plan.MinAge <= age && plan.MaxAge >= age)
-		premiumMatch := premium <= 0 || plan.PremiumRate <= premium
+		SumInsuredMatch := sumInsured <= 0 || plan.SumInsured <= sumInsured
 
-		if ageMatch && premiumMatch {
+		if ageMatch && SumInsuredMatch {
 			filteredPlans = append(filteredPlans, plan)
 		}
 	}

@@ -26,6 +26,7 @@ type Plan struct {
 	MinAge      int
 	MaxAge      int
 	Coverage    string
+	SumInsured  float64
 	PremiumRate float64
 	ImageURL    string
 }
@@ -39,6 +40,7 @@ func entityToPlanEntity(plan entity.Plan) Plan {
 		MinAge:      plan.MinAge,
 		MaxAge:      plan.MaxAge,
 		Coverage:    plan.Coverage,
+		SumInsured:  plan.SumInsured,
 		PremiumRate: plan.PremiumRate,
 		ImageURL:    plan.ImageURL,
 	}
@@ -53,6 +55,7 @@ func planEntityToEntity(plan Plan) entity.Plan {
 		MinAge:      plan.MinAge,
 		MaxAge:      plan.MaxAge,
 		Coverage:    plan.Coverage,
+		SumInsured:  plan.SumInsured,
 		PremiumRate: plan.PremiumRate,
 		ImageURL:    plan.ImageURL,
 	}
@@ -67,7 +70,7 @@ func (r *planRepository) AddPlan(plan entity.Plan) error {
 
 func (r *planRepository) GetPlanByID(planID string) (entity.Plan, error) {
 	var planEntity Plan
-	err := r.DB.First(&planEntity, "id = ?", planID).Error
+	err := r.DB.First(&planEntity, "id = ? OR plan_id = ?", planID, planID).Error
 	if err != nil {
 		return entity.Plan{}, err
 	}

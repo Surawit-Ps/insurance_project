@@ -8,6 +8,7 @@ type Plan struct {
 	MinAge	 int    
 	MaxAge	 int    
 	Coverage    string 
+	SumInsured float64
 	PremiumRate float64 
 	ImageURL    string
 }

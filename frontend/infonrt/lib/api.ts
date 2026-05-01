@@ -34,19 +34,41 @@ export interface Customer {
   Email: string;
 }
 
+export interface BeneficiaryRequest {
+  first_name: string;
+  last_name: string;
+  relationship: string;
+  percentage: number;
+}
+
+export interface HospitalizationHistoryRequest {
+  hospital_name: string;
+  admission_date: string;
+  discharge_date: string;
+  reason: string;
+}
+
+export interface HealthRecordRequest {
+  height: number;
+  weight: number;
+  underlying_diseases: string;
+  smoking_status: boolean;
+}
+
 export interface InsuranceRequest {
-  customer: Customer;
-  policy: {
-    planId: string;
-    startDate: string;
-    endDate: string;
-    premiumAmount: number;
-  };
-  beneficiaries?: Array<{
-    name: string;
-    relationship: string;
-    percentage: number;
-  }>;
+  first_name: string;
+  last_name: string;
+  gender: string;
+  date_of_birth: string;
+  email: string;
+  phone: string;
+  id_card: string;
+  plan_id: string;
+  years_of_coverage: number;
+  premium_amount: number;
+  beneficiaries: BeneficiaryRequest[];
+  hospitalization_history: HospitalizationHistoryRequest[];
+  health_record: HealthRecordRequest;
 }
 
 // Plans API
@@ -132,7 +154,8 @@ export async function addInsurance(request: InsuranceRequest): Promise<void> {
     body: JSON.stringify(request),
   });
   if (!response.ok) {
-    throw new Error('Failed to add insurance');
+    const errorText = await response.text();
+    throw new Error(`Failed to add insurance: ${response.status} ${errorText}`);
   }
 }
 

@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plan, Policy, Customer } from "@/lib/api";
-import { getPlans, createPolicy } from "@/lib/api";
+import { Plan, addInsurance, getPlans, getRecommendedPlans } from "@/lib/api";
 
 export default function Home() {
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -11,6 +10,8 @@ export default function Home() {
   const [showModal, setShowModal] = useState(false);
   const [purchaseStep, setPurchaseStep] = useState(1);
   const [purchaseSuccess, setPurchaseSuccess] = useState(false);
+  const [searchAge, setSearchAge] = useState("");
+  const [searchSumInsured, setSearchSumInsured] = useState("");
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -21,6 +22,12 @@ export default function Home() {
     gender: "male",
     startDate: "",
     endDate: "",
+    height: "",
+    weight: "",
+    underlyingDiseases: "",
+    smokingStatus: "false",
+    beneficiaries: [{ firstName: "", lastName: "", relationship: "", percentage: "" }],
+    hospitalizationHistory: [{ hospitalName: "", admissionDate: "", dischargeDate: "", reason: "" }],
   });
 
   useEffect(() => {
@@ -39,6 +46,31 @@ export default function Home() {
     }
   };
 
+  const searchPlans = async () => {
+    const age = searchAge ? parseInt(searchAge, 10) : -1;
+    const sumInsured = searchSumInsured ? parseFloat(searchSumInsured) : -1;
+
+    try {
+      setLoading(true);
+      if (age > 0 || sumInsured > 0) {
+        const data = await getRecommendedPlans(age, sumInsured);
+        setPlans(data);
+      } else {
+        await loadPlans();
+      }
+    } catch (error) {
+      console.error("Failed to search plans:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resetSearch = async () => {
+    setSearchAge("");
+    setSearchSumInsured("");
+    await loadPlans();
+  };
+
   const handlePurchaseClick = (plan: Plan) => {
     setSelectedPlan(plan);
     setShowModal(true);
@@ -46,39 +78,128 @@ export default function Home() {
     setPurchaseSuccess(false);
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>, index?: number, field?: string) => {
+    const { name, value } = e.target;
+
+    if (index !== undefined && field) {
+      // Handle array fields
+      if (field === 'beneficiaries') {
+        const newBeneficiaries = [...formData.beneficiaries];
+        newBeneficiaries[index] = { ...newBeneficiaries[index], [name]: value };
+        setFormData({ ...formData, beneficiaries: newBeneficiaries });
+      } else if (field === 'hospitalizationHistory') {
+        const newHistory = [...formData.hospitalizationHistory];
+        newHistory[index] = { ...newHistory[index], [name]: value };
+        setFormData({ ...formData, hospitalizationHistory: newHistory });
+      }
+    } else {
+      // Handle regular fields
+      setFormData({ ...formData, [name]: value });
+    }
+  };
+
+  const addBeneficiary = () => {
+    setFormData({
+      ...formData,
+      beneficiaries: [...formData.beneficiaries, { firstName: "", lastName: "", relationship: "", percentage: "" }]
+    });
+  };
+
+  const removeBeneficiary = (index: number) => {
+    const newBeneficiaries = formData.beneficiaries.filter((_, i) => i !== index);
+    setFormData({ ...formData, beneficiaries: newBeneficiaries });
+  };
+
+  const addHospitalizationHistory = () => {
+    setFormData({
+      ...formData,
+      hospitalizationHistory: [...formData.hospitalizationHistory, { hospitalName: "", admissionDate: "", dischargeDate: "", reason: "" }]
+    });
+  };
+
+  const removeHospitalizationHistory = (index: number) => {
+    const newHistory = formData.hospitalizationHistory.filter((_, i) => i !== index);
+    setFormData({ ...formData, hospitalizationHistory: newHistory });
+  };
+
+  const getTotalBeneficiaryPercentage = () => {
+    return formData.beneficiaries.reduce((total, beneficiary) => {
+      return total + (parseFloat(beneficiary.percentage) || 0);
+    }, 0);
   };
 
   const handleSubmit = async () => {
+    if (!selectedPlan) {
+      return;
+    }
+
     try {
-      // Create customer data
-      const customer: Customer = {
-        IdCard: formData.idCard,
-        FirstName: formData.firstName,
-        LastName: formData.lastName,
-        Gender: formData.gender,
-        DateOfBirth: formData.dateOfBirth,
-        Phone: formData.phone,
-        Email: formData.email,
+      const startDate = formData.startDate || new Date().toISOString().split("T")[0];
+      const endDate = formData.endDate || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+      const yearsOfCoverage = Math.max(
+        1,
+        new Date(endDate).getFullYear() - new Date(startDate).getFullYear(),
+      );
+
+      const request = {
+        first_name: formData.firstName,
+        last_name: formData.lastName,
+        gender: formData.gender,
+        date_of_birth: formData.dateOfBirth,
+        email: formData.email,
+        phone: formData.phone,
+        id_card: formData.idCard,
+        plan_id: selectedPlan.ID || selectedPlan.ID || "",
+        years_of_coverage: yearsOfCoverage,
+        premium_amount: selectedPlan.PremiumRate * yearsOfCoverage,
+        beneficiaries: formData.beneficiaries.map(beneficiary => ({
+          first_name: beneficiary.firstName || formData.firstName,
+          last_name: beneficiary.lastName || formData.lastName,
+          relationship: beneficiary.relationship || "Self",
+          percentage: parseFloat(beneficiary.percentage) || 100,
+        })),
+        hospitalization_history: formData.hospitalizationHistory.map(history => ({
+          hospital_name: history.hospitalName || "N/A",
+          admission_date: history.admissionDate || startDate,
+          discharge_date: history.dischargeDate || endDate,
+          reason: history.reason || "No history",
+        })),
+        health_record: {
+          height: parseFloat(formData.height) || 0,
+          weight: parseFloat(formData.weight) || 0,
+          underlying_diseases: formData.underlyingDiseases || "None",
+          smoking_status: formData.smokingStatus === "true",
+        },
       };
 
-      // Create policy data
-      const policy: Policy = {
-        CustomerID: formData.idCard,
-        PlanID: selectedPlan?.PlanId || selectedPlan?.ID || "",
-        Status: "pending",
-        StartDate: formData.startDate || new Date().toISOString().split("T")[0],
-        EndDate: formData.endDate || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-        PremiumAmount: selectedPlan?.PremiumRate || 0,
-      };
+      console.log("📤 Sending insurance request:");
+      console.log("Request payload:", JSON.stringify(request, null, 2));
+      console.log("FormData state:", formData);
+      console.log("Selected Plan:", selectedPlan);
+      console.log("fetch plans", plans);
 
-      await createPolicy(policy);
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api'}/insurance`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(request),
+      });
+
+      console.log("📥 Response status:", response.status);
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("❌ Error response:", errorText);
+        throw new Error(`Failed to add insurance: ${response.status} ${errorText}`);
+      }
+
+      const responseData = await response.json();
+      console.log("✅ Success response:", responseData);
       setPurchaseSuccess(true);
       setPurchaseStep(3);
     } catch (error) {
-      console.error("Failed to create policy:", error);
-      alert("เกิดข้อผิดพลาดในการสร้างกรมธรรม์ กรุณาลองใหม่อีกครั้ง");
+      console.error("Failed to add insurance:", error);
+      alert("เกิดข้อผิดพลาดในการซื้อประกัน กรุณาลองใหม่อีกครั้ง");
     }
   };
 
@@ -110,6 +231,9 @@ export default function Home() {
               <a href="#products" className="text-gray-700 hover:text-amber-600 transition-colors">ผลิตภัณฑ์</a>
               <a href="#about" className="text-gray-700 hover:text-amber-600 transition-colors">เกี่ยวกับเรา</a>
               <a href="#contact" className="text-gray-700 hover:text-amber-600 transition-colors">ติดต่อ</a>
+              <a href="/policies" className="text-amber-600 font-medium">
+                ค้นหาข้อมูล
+              </a>
             </nav>
             <button className="bg-amber-500 hover:bg-amber-600 text-white px-6 py-2 rounded-full font-medium transition-colors">
               เข้าสู่ระบบ
@@ -174,6 +298,47 @@ export default function Home() {
             <p className="text-lg text-gray-600 max-w-2xl mx-auto">
               เลือกแผนประกันที่ตอบโจทย์ความต้องการของคุณและครอบครัว
             </p>
+          </div>
+
+          <div className="mb-10 grid gap-4 md:grid-cols-[1fr_auto] items-end">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-sm font-medium text-gray-700">อายุ</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={searchAge}
+                  onChange={(e) => setSearchAge(e.target.value)}
+                  placeholder="เช่น 30"
+                  className="mt-2 w-full border rounded-xl px-4 py-3 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-gray-700">จำนวนเงินเอาประกัน</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={searchSumInsured}
+                  onChange={(e) => setSearchSumInsured(e.target.value)}
+                  placeholder="เช่น 500000"
+                  className="mt-2 w-full border rounded-xl px-4 py-3 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                />
+              </label>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={searchPlans}
+                className="bg-amber-500 hover:bg-amber-600 text-white px-6 py-3 rounded-xl font-semibold transition-colors"
+              >
+                ค้นหา
+              </button>
+              <button
+                onClick={resetSearch}
+                className="bg-gray-200 hover:bg-gray-300 text-gray-700 px-6 py-3 rounded-xl font-semibold transition-colors"
+              >
+                รีเซ็ต
+              </button>
+            </div>
           </div>
 
           {loading ? (
@@ -440,7 +605,7 @@ export default function Home() {
                   </div>
                   <button
                     onClick={() => setPurchaseStep(2)}
-                    disabled={!formData.firstName || !formData.lastName || !formData.idCard}
+                    disabled={!formData.firstName || !formData.lastName || !formData.idCard || getTotalBeneficiaryPercentage() > 100}
                     className="w-full bg-amber-500 hover:bg-amber-600 disabled:bg-gray-300 text-white py-3 rounded-xl font-semibold transition-colors"
                   >
                     ต่อไป
@@ -475,6 +640,220 @@ export default function Home() {
                     />
                   </div>
 
+                  <div className="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">ส่วนสูง (ซม.)</label>
+                      <input
+                        type="number"
+                        name="height"
+                        value={formData.height}
+                        onChange={handleInputChange}
+                        className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                        placeholder="170"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">น้ำหนัก (กก.)</label>
+                      <input
+                        type="number"
+                        name="weight"
+                        value={formData.weight}
+                        onChange={handleInputChange}
+                        className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                        placeholder="65"
+                      />
+                    </div>
+                  </div>
+                  <div className="mb-4">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">โรคประจำตัว</label>
+                    <input
+                      type="text"
+                      name="underlyingDiseases"
+                      value={formData.underlyingDiseases}
+                      onChange={handleInputChange}
+                      className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                      placeholder="ไม่มี"
+                    />
+                  </div>
+                  <div className="mb-6">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">สถานะการสูบบุหรี่</label>
+                    <select
+                      name="smokingStatus"
+                      value={formData.smokingStatus}
+                      onChange={handleInputChange}
+                      className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                    >
+                      <option value="false">ไม่สูบ</option>
+                      <option value="true">สูบ</option>
+                    </select>
+                  </div>
+
+                  <div className="bg-gray-50 rounded-lg p-4 mb-6">
+                    <div className="flex items-center justify-between mb-3">
+                      <h5 className="font-semibold">ข้อมูลผู้รับผลประโยชน์</h5>
+                      <button
+                        type="button"
+                        onClick={addBeneficiary}
+                        className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1 rounded-lg text-sm font-medium transition-colors"
+                      >
+                        + เพิ่ม
+                      </button>
+                    </div>
+
+                    {formData.beneficiaries.map((beneficiary, index) => (
+                      <div key={index} className="border rounded-lg p-4 mb-3 bg-white">
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="text-sm font-medium text-gray-700">ผู้รับผลประโยชน์ที่ {index + 1}</span>
+                          {formData.beneficiaries.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeBeneficiary(index)}
+                              className="text-red-500 hover:text-red-700 text-sm"
+                            >
+                              ลบ
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4 mb-4">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">ชื่อ</label>
+                            <input
+                              type="text"
+                              name="firstName"
+                              value={beneficiary.firstName}
+                              onChange={(e) => handleInputChange(e, index, 'beneficiaries')}
+                              className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                              placeholder="ชื่อ"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">นามสกุล</label>
+                            <input
+                              type="text"
+                              name="lastName"
+                              value={beneficiary.lastName}
+                              onChange={(e) => handleInputChange(e, index, 'beneficiaries')}
+                              className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                              placeholder="นามสกุล"
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">ความสัมพันธ์</label>
+                            <input
+                              type="text"
+                              name="relationship"
+                              value={beneficiary.relationship}
+                              onChange={(e) => handleInputChange(e, index, 'beneficiaries')}
+                              className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                              placeholder="เช่น คู่สมรส"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">สัดส่วน (%)</label>
+                            <input
+                              type="number"
+                              name="percentage"
+                              value={beneficiary.percentage}
+                              onChange={(e) => handleInputChange(e, index, 'beneficiaries')}
+                              min={0}
+                              max={100}
+                              className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                              placeholder="100"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+
+                    {getTotalBeneficiaryPercentage() > 100 && (
+                      <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">
+                        ⚠️ ผลรวมสัดส่วนต้องไม่เกิน 100% (ปัจจุบัน: {getTotalBeneficiaryPercentage()}%)
+                      </div>
+                    )}
+
+                    <div className="text-sm text-gray-600 mt-2">
+                      ผลรวมสัดส่วน: {getTotalBeneficiaryPercentage()}%
+                    </div>
+                  </div>
+
+                  <div className="bg-gray-50 rounded-lg p-4 mb-6">
+                    <div className="flex items-center justify-between mb-3">
+                      <h5 className="font-semibold">ประวัติการเข้ารักษา</h5>
+                      <button
+                        type="button"
+                        onClick={addHospitalizationHistory}
+                        className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1 rounded-lg text-sm font-medium transition-colors"
+                      >
+                        + เพิ่ม
+                      </button>
+                    </div>
+
+                    {formData.hospitalizationHistory.map((history, index) => (
+                      <div key={index} className="border rounded-lg p-4 mb-3 bg-white">
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="text-sm font-medium text-gray-700">ประวัติการรักษาที่ {index + 1}</span>
+                          {formData.hospitalizationHistory.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeHospitalizationHistory(index)}
+                              className="text-red-500 hover:text-red-700 text-sm"
+                            >
+                              ลบ
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="mb-4">
+                          <label className="block text-sm font-medium text-gray-700 mb-1">ชื่อสถานพยาบาล</label>
+                          <input
+                            type="text"
+                            name="hospitalName"
+                            value={history.hospitalName}
+                            onChange={(e) => handleInputChange(e, index, 'hospitalizationHistory')}
+                            className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                            placeholder="โรงพยาบาล"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-4 mb-4">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">วันที่เข้ารักษา</label>
+                            <input
+                              type="date"
+                              name="admissionDate"
+                              value={history.admissionDate}
+                              onChange={(e) => handleInputChange(e, index, 'hospitalizationHistory')}
+                              className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">วันที่จำหน่าย</label>
+                            <input
+                              type="date"
+                              name="dischargeDate"
+                              value={history.dischargeDate}
+                              onChange={(e) => handleInputChange(e, index, 'hospitalizationHistory')}
+                              className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">สาเหตุการรักษา</label>
+                          <input
+                            type="text"
+                            name="reason"
+                            value={history.reason}
+                            onChange={(e) => handleInputChange(e, index, 'hospitalizationHistory')}
+                            className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                            placeholder="เช่น อาการป่วยทั่วไป"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
                   <div className="bg-gray-50 rounded-lg p-4 mb-6">
                     <h5 className="font-semibold mb-3">สรุปข้อมูล</h5>
                     <div className="space-y-2 text-sm">
@@ -506,7 +885,8 @@ export default function Home() {
                     </button>
                     <button
                       onClick={handleSubmit}
-                      className="flex-1 bg-amber-500 hover:bg-amber-600 text-white py-3 rounded-xl font-semibold transition-colors"
+                      disabled={getTotalBeneficiaryPercentage() > 100}
+                      className="flex-1 bg-amber-500 hover:bg-amber-600 disabled:bg-gray-300 text-white py-3 rounded-xl font-semibold transition-colors"
                     >
                       ยืนยันการซื้อ
                     </button>
