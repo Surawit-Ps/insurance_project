@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Sarabun } from "next/font/google";
-import "./globals.css";
+import "../styles/globals.css";
 
 const sarabun = Sarabun({
   weight: ["300", "400", "500", "600", "700"],
